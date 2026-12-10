@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.http import HttpResponse
 from django.urls import path, include, re_path
 from rest_framework import permissions
 from drf_yasg.views import get_schema_view
@@ -15,7 +16,12 @@ schema_view = get_schema_view(
     permission_classes=(permissions.AllowAny,),
 )
 
+# 컨테이너가 살아있는지 확인하는 용도 (compose, k8s에서 씀)
+def health(request):
+    return HttpResponse("ok")
+
 urlpatterns = [
+    path('api/health/', health),
     path('admin/', admin.site.urls),
     path('api/auth/', include('users.urls')),
     path('api/mypage/', include('mypage.urls')),
