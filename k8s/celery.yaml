@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: celery
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: celery }
+  template:
+    metadata:
+      labels: { app: celery }
+    spec:
+      containers:
+        - name: celery
+          image: dv-backend:latest   # 백엔드랑 같은 이미지, 실행 명령만 다름
+          imagePullPolicy: IfNotPresent
+          # worker 수 안 정하면 CPU 개수만큼 떠서 메모리 많이 먹음
+          command: ["celery", "-A", "config", "worker", "-l", "info", "--concurrency=2"]
+          envFrom:
+            - configMapRef: { name: backend-config }
+            - secretRef: { name: backend-secret }

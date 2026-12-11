@@ -1,0 +1,10 @@
+# kubectl apply -k k8s 한 번으로 전부 적용
+namespace: dearvoice-solo
+resources:
+  - namespace.yaml
+  - backend-config.yaml
+  - mysql.yaml
+  - redis.yaml
+  - backend.yaml
+  - celery.yaml
+  - frontend.yaml
