@@ -1,0 +1,68 @@
+# 로컬에서 전체 서비스 한 번에 띄우기
+#   docker compose up -d --build  ->  http://localhost:8080
+# DB 계정이나 SECRET_KEY는 기본값이 있어서 .env 없이도 뜸 (로컬 테스트용 값)
+# 외부 API 키(OpenAI, S3 등)는 backend/.env 에 넣으면 같이 읽음
+
+x-backend: &backend
+  build: ./backend
+  image: dv-backend
+  env_file:
+    - path: backend/.env
+      required: false
+  environment:
+    SECRET_KEY: ${SECRET_KEY:-local-dev-only-secret}
+    DB_HOST: mysql
+    DB_NAME: dearvoice_db
+    DB_USER: ${DB_USER:-dearvoice}
+    DB_PASSWORD: ${DB_PASSWORD:-dearvoice}
+    ALLOWED_HOSTS: localhost,127.0.0.1,backend
+    FRONTEND_BASE_URL: http://localhost:8080
+    CELERY_BROKER_URL: redis://redis:6379/0
+    CELERY_RESULT_BACKEND: redis://redis:6379/0
+  depends_on:
+    mysql:
+      condition: service_healthy
+    redis:
+      condition: service_started
+
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: dearvoice_db
+      MYSQL_USER: ${DB_USER:-dearvoice}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-dearvoice}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-dearvoice}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    # MySQL은 켜지는 데 시간이 걸려서, 준비될 때까지 백엔드가 기다리게 함
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+
+  backend:
+    <<: *backend
+    # 테이블 만들고(migrate) 서버 실행
+    command: sh -c "python manage.py migrate && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --timeout 120"
+    ports:
+      - "8000:8000"
+
+  # 예약 발송, AI 답장 같은 비동기 작업 처리
+  celery:
+    <<: *backend
+    command: celery -A config worker -l info --concurrency=2
+
+  frontend:
+    build: ./frontend/dearvoice
+    image: dv-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+
+volumes:
+  mysql_data:
